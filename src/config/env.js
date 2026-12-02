@@ -75,8 +75,13 @@ module.exports = {
     .map((origin) => origin.trim())
     .filter(Boolean),
   // Opcionales al arrancar: sin bucket el resto de la API funciona en local y solo falla la
-  // subida de fotos (con un mensaje claro). Las credenciales no pasan por aquí: el SDK de
-  // Google lee solo GOOGLE_APPLICATION_CREDENTIALS, o la cuenta de servicio de la VM.
-  gcsBucketName: process.env.GCS_BUCKET_NAME || '',
-  gcsProjectId: process.env.GCS_PROJECT_ID || undefined,
+  // subida de fotos (con un mensaje claro). Cloudflare R2 habla S3: endpoint de la cuenta,
+  // bucket `lamarjoyeria` y un token S3 (Access Key ID + Secret Access Key) de R2.
+  r2Endpoint: (process.env.R2_ENDPOINT || 'https://09c0381ae5ac1bd5428dea1fb6f78d59.r2.cloudflarestorage.com').replace(/\/+$/, ''),
+  r2BucketName: process.env.R2_BUCKET_NAME || 'lamarjoyeria',
+  r2AccessKeyId: process.env.R2_ACCESS_KEY_ID || '',
+  r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY || '',
+  // URL pública para servir las fotos (r2.dev o dominio personalizado conectado al
+  // bucket). Sin ella las URLs generadas apuntan al endpoint S3, que no es público.
+  r2PublicUrl: (process.env.R2_PUBLIC_URL || '').replace(/\/+$/, ''),
 };

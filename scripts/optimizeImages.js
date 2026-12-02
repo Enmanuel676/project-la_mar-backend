@@ -2,10 +2,9 @@
    producción, donde el logger no escribe en la consola. */
 const mongoose = require('mongoose');
 const connectDb = require('../src/config/db');
-const { getBucket } = require('../src/config/storage');
 const Article = require('../src/models/article');
 const { optimizeImage } = require('../src/utils/optimizeImage');
-const { uploadImage, deleteImage } = require('../src/utils/imageStorage');
+const { uploadImage, deleteImage, downloadImage } = require('../src/utils/imageStorage');
 
 // Pasa por optimizeImage las fotos que ya están en el bucket: las subidas antes de que
 // existiera, o con otras reglas (por ejemplo, si se cambia MAX_SIDE). Las que ya cumplen las
@@ -16,7 +15,7 @@ const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 
 async function optimizeArticle(article) {
   const oldPath = article.imagePath;
-  const [original] = await getBucket().file(oldPath).download();
+  const original = await downloadImage(oldPath);
   const optimized = await optimizeImage(original);
   if (optimized === original) {
     return 'ya estaba optimizada';
@@ -27,7 +26,8 @@ async function optimizeArticle(article) {
   }
 
   // uploadImage la vuelve a pasar por optimizeImage, pero como ya está lista se sube tal cual.
-  const uploaded = await uploadImage({ buffer: optimized });
+  // Se sube con el id del artículo: queda en catalogo/<id>.webp, como las demás fotos.
+  const uploaded = await uploadImage({ buffer: optimized }, article.id);
   // Solo si la foto sigue siendo la misma: si alguien la cambió desde el panel mientras tanto,
   // gana su cambio. timestamps: false, para que esto no cuente como una edición del artículo.
   const { modifiedCount } = await Article.updateOne(
@@ -65,7 +65,7 @@ async function optimizeImages() {
       // eslint-disable-next-line no-await-in-loop
       console.log(`- ${article.name} (${article.id}): ${await optimizeArticle(article)}`);
     } catch (err) {
-      const reason = err.code === 404 ? 'la foto no está en el bucket' : err.message;
+      const reason = err.name === 'NoSuchKey' || err.$metadata?.httpStatusCode === 404 ? 'la foto no está en el bucket' : err.message;
       console.log(`- ${article.name} (${article.id}): ERROR, ${reason}`);
       process.exitCode = 1;
     }

@@ -11,13 +11,15 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
+    "doctor": "node scripts/doctor.js",
     "seed:admin": "node scripts/createAdmin.js",
     "images:check": "node scripts/checkImages.js",
     "images:optimize": "node scripts/optimizeImages.js",
+    "images:migrate-r2": "node scripts/migrateImagesToR2.js",
     "lint": "eslint src scripts"
   },
   "dependencies": {
-    "@google-cloud/storage": "^8.2.0",
+    "@aws-sdk/client-s3": "^3.1183.0",
     "bcrypt": "^6.0.0",
     "celebrate": "^16.0.0",
     "cors": "^2.8.5",
@@ -34,7 +36,7 @@
     "eslint": "^8.57.1",
     "eslint-config-airbnb-base": "^15.0.0",
     "eslint-plugin-import": "^2.32.0",
-    "nodemon": "^3.1.14"
+    "nodemon": "^3.1.11"
   },
   "overrides": {
     "uuid": "^11.1.1"

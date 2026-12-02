@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Article = require('../models/article');
 const ApiError = require('../utils/ApiError');
 const logger = require('../config/logger');
@@ -66,8 +67,11 @@ async function createArticle(req, res, next) {
     const data = pickFields(req.body);
     // Asignar el usuario autenticado como owner del artículo.
     data.owner = req.user._id;
+    // El id se genera antes de crear el artículo porque la foto se llama como él
+    // (catalogo/<id>.webp en R2): hace falta saberlo para subirla.
+    data._id = new mongoose.Types.ObjectId();
     if (req.file) {
-      uploaded = await uploadImage(req.file);
+      uploaded = await uploadImage(req.file, data._id);
       data.image = uploaded.url;
       data.imagePath = uploaded.path;
     }
@@ -94,7 +98,8 @@ async function updateArticle(req, res, next) {
     article.set(pickFields(req.body));
 
     if (req.file) {
-      uploaded = await uploadImage(req.file);
+      // Mismo nombre que la foto anterior (el id del artículo): se sobrescribe en R2.
+      uploaded = await uploadImage(req.file, article.id);
       article.image = uploaded.url;
       article.imagePath = uploaded.path;
     } else if (req.body.removeImage) {

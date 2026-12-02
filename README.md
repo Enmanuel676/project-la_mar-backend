@@ -15,7 +15,7 @@ API de la joyería La Mar. Da servicio a dos sitios web:
 - Registros con winston
 - ESLint con airbnb-base
 - Además, por necesidad: `dotenv` (variables de entorno), `cors`, `multer` (recibir la foto),
-  `sharp` (convertirla a WebP y comprimirla) y `@google-cloud/storage` (guardarla en el bucket)
+  `sharp` (convertirla a WebP y comprimirla) y `@aws-sdk/client-s3` (guardarla en Cloudflare R2)
 
 ## Estructura
 
@@ -43,6 +43,7 @@ Requisitos: Node.js 20.9+ (lo exige `sharp`) y MongoDB corriendo en `localhost:2
 cd backend
 npm install
 cp .env.example .env     # y edita .env (ver más abajo)
+npm run doctor           # comprueba .env, puerto y MongoDB en esta máquina
 npm run seed:admin       # crea el administrador
 npm run dev              # arranca con recarga automática (o `npm start`)
 ```
@@ -108,30 +109,33 @@ materials, description, image, createdAt, id`. Los campos internos nunca salen.
     mensaje, porque solo se podría guardar su primer fotograma.
   - Un WebP que ya cumple todo lo anterior se sube tal cual, para no recomprimirlo.
   - Las fotos se procesan de una en una, para que dos grandes a la vez no sumen su memoria.
-- El servidor las sube a Google Cloud Storage con un nombre aleatorio (siempre `.webp`) y guarda
-  la URL pública en `image`. Para quitar la foto de un artículo sin poner otra: `removeImage=true`.
-- `npm run images:check` comprueba en el servidor `sharp`, la configuración del bucket y los
+- El servidor las sube a Cloudflare R2 como `catalogo/<id-del-artículo>.webp` (siempre
+  `.webp`) y guarda la URL pública en `image`. Al sustituir una foto se sobrescribe la
+  anterior en el mismo sitio. Para quitar la foto de un artículo sin poner otra:
+  `removeImage=true`.
+- `npm run images:check` comprueba en el servidor `sharp`, la configuración de R2 y los
   permisos de escritura, lectura pública y borrado, y explica cómo arreglar lo que falle.
 - `npm run images:optimize` pasa las fotos que ya están en el bucket por las reglas actuales
   (las que ya las cumplen no se tocan). Con `-- --dry-run` solo informa, sin cambiar nada.
+- `npm run images:migrate-r2` apunta los artículos existentes a las fotos ya subidas a
+  mano a `catalogo/`, casándolas por el nombre de su foto anterior (o el id del
+  artículo). Con `-- --dry-run` solo informa.
 - Al cambiar o quitar una foto, o al eliminar un artículo definitivamente, la foto vieja se
   borra del bucket.
 
-### Bucket de Google Cloud Storage
+### Bucket de Cloudflare R2
 
-```bash
-gcloud storage buckets create gs://NOMBRE_DEL_BUCKET --location=us-central1
-# Lectura pública de las fotos (se sirven directamente desde el bucket):
-gcloud storage buckets add-iam-policy-binding gs://NOMBRE_DEL_BUCKET \
-  --member=allUsers --role=roles/storage.objectViewer
-```
+Bucket `lamarjoyeria`, carpeta `catalogo/`. En el panel de Cloudflare:
 
-En local: crea una cuenta de servicio con el rol `Storage Object Admin` sobre el bucket,
-descarga su clave JSON (fuera del repositorio) y pon en `.env` `GCS_BUCKET_NAME` y
-`GOOGLE_APPLICATION_CREDENTIALS` (ruta **absoluta** al JSON). En la VM de producción se usa
-la cuenta de servicio de la instancia, y esa variable se deja vacía.
+1. **Credenciales S3**: R2 → *Manage R2 API Tokens* → *Create API token* con permiso
+   *Object Read & Write* sobre el bucket. Pon `R2_ACCESS_KEY_ID` y `R2_SECRET_ACCESS_KEY`
+   en el `.env` (el endpoint `R2_ENDPOINT` ya viene con el de esta cuenta).
+2. **Lectura pública**: R2 → bucket `lamarjoyeria` → *Settings* → *Public Development
+   URL* → *Enable* (o conecta un dominio personalizado en *Custom Domains*). Pon esa URL
+   en `R2_PUBLIC_URL`, sin barra final: es la que usan los frontends para ver las fotos.
+   El endpoint S3 por sí solo no sirve páginas al navegador.
 
-Sin `GCS_BUCKET_NAME` todo lo demás funciona; solo la subida de fotos responde 503.
+Sin las claves de R2 todo lo demás funciona; solo la subida de fotos responde 503.
 
 ## Papelera
 
@@ -146,6 +150,27 @@ el documento y dejaría la foto huérfana.
   coma). Añade ahí el dominio del panel cuando lo despliegues.
 - `/api/public` acepta cualquier origen, pero solo `GET`.
 
+## Coordinación con los frontends
+
+Puertos y variables pactados para que todo conecte a la primera en cualquier máquina:
+
+| Pieza | Dónde corre en local | Qué variable del frontend apunta al backend |
+| ----- | -------------------- | ------------------------------------------- |
+| Backend (esta API) | `http://localhost:3000` (`PORT` del `.env`) | — |
+| Panel de administración | `http://localhost:5173` | `API_BASE_URL=http://localhost:3000/api` |
+| Sitio público | `http://localhost:5174` | `VITE_API_URL=http://localhost:3000/api` |
+
+Reglas:
+
+- La variable del frontend incluye `/api` al final. El backend monta todo bajo `/api`.
+- Cada frontend necesita su propio archivo `.env` (los dos usan el mismo valor en
+  local). Sin `.env`, el sitio público usa `http://localhost:3000/api` por defecto,
+  así que sigue funcionando mientras el backend esté en el 3000.
+- Los dos puertos de Vite (5173 y 5174) ya vienen en `ALLOWED_ORIGINS` del
+  `.env.example`. Si Vite asigna otro puerto, añádelo ahí y reinicia el backend.
+- En macOS no uses `PORT=5000`: lo ocupa AirPlay Receiver.
+- Ante cualquier duda en una máquina nueva: `npm run doctor`.
+
 ## Registros
 
 `logs/request.log` (todas las peticiones y eventos) y `logs/error.log` (solo errores), en
@@ -155,11 +180,13 @@ conviene `pm2 install pm2-logrotate` o `logrotate`.
 ## Comandos
 
 ```bash
+npm run doctor           # revisión previa: .env, puerto y MongoDB en esta máquina
 npm run dev              # desarrollo, con recarga
 npm start                # producción (lo que ejecuta PM2)
 npm run seed:admin       # crear administrador / cambiar contraseña
 npm run images:check     # diagnóstico de la subida de fotos (sharp y bucket)
 npm run images:optimize  # optimizar las fotos que ya están en el bucket (-- --dry-run: simular)
+npm run images:migrate-r2 # apuntar artículos existentes a catalogo/<id> en R2 (-- --dry-run: simular)
 npm run lint             # ESLint airbnb-base
 ```
 

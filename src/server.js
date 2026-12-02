@@ -6,8 +6,19 @@ const { schedulePurge } = require('./utils/purgeTrash');
 
 async function start() {
   await connectDb();
-  app.listen(env.port, () => {
+  const server = app.listen(env.port, () => {
     logger.info(`Servidor escuchando en el puerto ${env.port} (${env.nodeEnv})`);
+  });
+  // Un puerto ocupado no es un fallo del código: se dice cuál y cómo seguir, y se
+  // sale con código 1 para que PM2 lo reintente en vez de dejar el proceso colgado.
+  // Sin este manejo, Express emite 'error' sin oyente y Node vuelca la traza (EADDRINUSE).
+  server.on('error', (err) => {
+    if (err && err.code === 'EADDRINUSE') {
+      logger.error(`El puerto ${env.port} ya está en uso: libera ese puerto o cambia PORT en el .env y reinicia.`);
+    } else {
+      logger.error(`No se pudo abrir el puerto ${env.port}: ${err.message}`);
+    }
+    process.exit(1);
   });
   schedulePurge();
 }
