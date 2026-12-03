@@ -71,6 +71,10 @@ Los errores siempre responden `{ "message": "..." }` en español.
 | Método | Ruta | Auth | Descripción |
 | ------ | ---- | :--: | ----------- |
 | POST | `/auth/login` | no | `{ email, password }` → `{ token, user: { email, name } }` |
+| POST | `/signin`, `/auth/signin` | no | Alias de `/auth/login` (los usa el panel) |
+| POST | `/signup`, `/auth/signup` | no | Alias del registro público |
+| GET | `/config` | no | `{ trashRetentionDays }` para la papelera del panel |
+| POST | `/users` | sí (admin) | Crea un usuario sin cambiar la sesión del admin |
 | GET | `/articles` | sí | Artículos activos, el más nuevo primero |
 | POST | `/articles` | sí | Crea un artículo (JSON o `multipart/form-data` con foto) |
 | PUT | `/articles/:id` | sí | Edita. Acepta cambios parciales, p. ej. `{ "published": true }` |

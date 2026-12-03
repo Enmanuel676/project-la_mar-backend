@@ -39,6 +39,17 @@ async function auth(req, res, next) {
     if (!user) {
       throw new ApiError(401, 'Sesión caducada. Vuelve a iniciar sesión.');
     }
+    // Si cambió su contraseña después de emitir este token, el token ya no
+    // vale: hay que volver a iniciar sesión (aunque el JWT aún no caduque).
+    // Se compara en segundos (iat viene en segundos): un token emitido en el
+    // mismo segundo del cambio se acepta para no rechazar el login recién
+    // hecho tras cambiar la contraseña.
+    if (
+      user.passwordChangedAt &&
+      payload.iat < Math.floor(user.passwordChangedAt.getTime() / 1000)
+    ) {
+      throw new ApiError(401, 'Sesión caducada. Vuelve a iniciar sesión.');
+    }
     req.user = user;
     next();
   } catch (err) {

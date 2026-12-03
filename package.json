@@ -16,7 +16,8 @@
     "images:check": "node scripts/checkImages.js",
     "images:optimize": "node scripts/optimizeImages.js",
     "images:migrate-r2": "node scripts/migrateImagesToR2.js",
-    "lint": "eslint src scripts"
+    "lint": "eslint src scripts",
+    "test": "node --test test/"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1183.0",

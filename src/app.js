@@ -16,7 +16,7 @@ app.use(requestLogger);
 app.use(express.json());
 
 // CORS del panel: aplicado globalmente a todas las rutas del API con credenciales.
-// Permite peticiones desde admin.lamarjoyeria.mooo.com con cookies/autenticación.
+// Permite peticiones desde admin.lamarjoyeria.com con cookies/autenticación.
 app.use(cors({
   origin: env.allowedOrigins,
   methods: ['GET', 'POST', 'PUT', 'DELETE'],

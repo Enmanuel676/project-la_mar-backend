@@ -36,6 +36,12 @@ const userSchema = new mongoose.Schema(
       enum: ROLES,
       default: 'user',
     },
+    // Cuándo se cambió la contraseña por última vez: los JWT emitidos antes de
+    // ese momento dejan de valer (ver middlewares/auth). Sin esto, cambiar la
+    // contraseña no cerraría las sesiones abiertas en otros dispositivos.
+    passwordChangedAt: {
+      type: Date,
+    },
     // select: false: el hash nunca sale en una consulta normal. Para comprobar el login hay
     // que pedirlo a propósito con .select('+password').
     password: {
@@ -53,15 +59,15 @@ const userSchema = new mongoose.Schema(
 );
 
 // Nombre completo para mostrar en el panel. El frontend lo usa como `user.name`.
-// Si el usuario es legacy (solo tiene el campo `name` en la BD, sin firstName/lastName),
-// se lee con this.get('name') que accede al documento raw de MongoDB.
 userSchema.virtual('name').get(function getFullName() {
   const first = this.firstName || '';
   const last = this.lastName || '';
   if (first || last) return `${first} ${last}`.trim();
-  // Fallback para usuarios legacy: this.get() lee campos del documento raw
-  // aunque no estén definidos en el schema.
-  return this.get('name') || 'Admin';
+  // Fallback para usuarios legacy (solo tienen el campo `name` en la BD, sin
+  // firstName/lastName): se lee directo del documento, sin getters ni
+  // virtuales. Usar this.get('name') aquí volvería a invocar este mismo
+  // virtual y desbordaría la pila (RangeError → 500 en /api/users).
+  return this.$__getValue('name') || 'Admin';
 });
 
 // isAdmin es un virtual derivado de role: nunca puede quedar desincronizado.
@@ -103,9 +109,11 @@ userSchema.statics.createWithPassword = async function createWithPassword(data) 
   return this.create({ ...rest, password: hashed });
 };
 
-// Cambia la contraseña de un usuario existente, hasheándola.
+// Cambia la contraseña de un usuario existente, hasheándola. Marca el momento
+// del cambio para invalidar los JWT emitidos antes (ver middlewares/auth).
 userSchema.methods.setPassword = async function setPassword(newPassword) {
   this.password = await bcrypt.hash(newPassword, 10);
+  this.passwordChangedAt = new Date();
   await this.save();
 };
 

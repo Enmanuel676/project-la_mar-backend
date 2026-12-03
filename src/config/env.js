@@ -57,7 +57,7 @@ module.exports = {
   // Cookie de sesión: además del header Bearer (que guarda el panel en localStorage),
   // el login fija el JWT en una cookie httpOnly para que la sesión también valga al
   // entrar directo a la URL de la API y desde otros subdominios (sitio público).
-  // COOKIE_DOMAIN con el dominio padre ('.lamarjoyeria.mooo.com') la comparte entre
+  // COOKIE_DOMAIN con el dominio padre ('.lamarjoyeria.com') la comparte entre
   // admin., api. y el sitio; vacío (desarrollo) la deja solo para el host que la fija.
   cookieName: 'lamar_token',
   cookieDomain: process.env.COOKIE_DOMAIN || '',
